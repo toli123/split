@@ -26,6 +26,53 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+// ---- rest timer alert ----
+// Shown from here so it still arrives when the screen is off or the app is in the
+// background. waitUntil keeps the worker alive until it fires (browsers allow a few minutes).
+let restJob = null;
+
+self.addEventListener('message', (e) => {
+  const m = e.data || {};
+  if (m.type !== 'rest' && m.type !== 'rest-cancel') return;
+  if (restJob) { clearTimeout(restJob.timer); restJob.done(); restJob = null; }
+  const closing = self.registration.getNotifications({ tag: 'rest' })
+    .then((ns) => ns.forEach((n) => n.close())).catch(() => {});
+  if (m.type === 'rest-cancel') { e.waitUntil(closing); return; }
+  const job = {};
+  const fired = new Promise((done) => {
+    job.done = done;
+    job.timer = setTimeout(() => {
+      if (restJob === job) restJob = null;
+      done(showRestAlert());
+    }, Math.max(0, m.at - Date.now()));
+  });
+  restJob = job;
+  e.waitUntil(Promise.all([closing, fired]));
+});
+
+async function showRestAlert() {
+  const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (wins.some((c) => c.visibilityState === 'visible')) return; // the open app alerts itself
+  try {
+    await self.registration.showNotification('Rest over', {
+      body: 'Time for your next set',
+      tag: 'rest',
+      renotify: true,
+      vibrate: [400, 150, 400, 150, 400],
+      icon: 'icons/icon-192.png',
+    });
+  } catch { /* notifications not allowed */ }
+}
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (wins.length) return wins[0].focus();
+    return self.clients.openWindow('./');
+  })());
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;

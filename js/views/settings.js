@@ -4,7 +4,8 @@ import { $, esc, icon, uid, num, todayStr, thousands } from '../util.js';
 import { exportAll, importAll, wipeAll, persistent } from '../store.js';
 import { ACTIVITY, GOAL_TYPES, macroTargets, tdee, bmr, profileComplete, calcProfile } from '../logic.js';
 import { rebuild } from '../exercises.js';
-import { on, nav, toast, confirmSheet, fields, settings, saveSettings, dropSettingsCache, dayColor, KIND_LABEL } from '../ui.js';
+import { on, nav, toast, confirmSheet, fields, settings, saveSettings, dropSettingsCache, dayColor, KIND_LABEL,
+  notifyState, askNotify, scheduleAlert } from '../ui.js';
 import { cacheImages, imageCacheStatus } from '../offline.js';
 
 export function settingsView() {
@@ -59,6 +60,8 @@ export function settingsView() {
           <label>Distance in<select data-change="pref-set" data-k="dist">${opt('km', 'Kilometres', s.dist)}${opt('mi', 'Miles', s.dist)}</select></label>
         </div>
         <label class="check-line"><input type="checkbox" ${s.restTimer ? 'checked' : ''} data-change="pref-toggle" data-k="restTimer"> Start the rest timer when I tick a set</label>
+        <label class="check-line"><input type="checkbox" ${s.restAlert ? 'checked' : ''} data-change="rest-alert"> Notify and vibrate when rest is over, even with the screen off</label>
+        ${s.restAlert ? alertNote() : ''}
         <p class="muted small">Changing the unit only changes the label — numbers you already logged are not converted.</p>
       </section>
 
@@ -113,6 +116,35 @@ on('goal-set', (d, el) => {
 });
 on('pref-set', (d, el) => { saveSettings({ [d.k]: el.value }); nav.refresh(); });
 on('pref-toggle', (d, el) => saveSettings({ [d.k]: el.checked }));
+
+function alertNote() {
+  const st = notifyState();
+  if (st === 'granted') {
+    return `<div class="offline-row"><span class="small muted">Notifications are on. Tap Test, then lock your screen — it alerts after 5 seconds.</span><button class="btn small" data-act="rest-alert-test">Test</button></div>`;
+  }
+  if (st === 'denied') return '<p class="muted small">Notifications are blocked for this app. Allow them in the browser\'s site settings for this page (or Android Settings → Apps), then reopen the app.</p>';
+  if (st === 'unsupported') return '<p class="muted small">This browser can\'t show notifications — the timer will only beep and vibrate while the app is on screen.</p>';
+  return `<div class="offline-row"><span class="small muted">Needs permission to show notifications.</span><button class="btn small" data-act="rest-alert-allow">Allow</button></div>`;
+}
+
+on('rest-alert-allow', async () => {
+  if (await askNotify() === 'denied') toast('Notifications are blocked — see the note below');
+  nav.refresh();
+});
+
+on('rest-alert', async (d, el) => {
+  saveSettings({ restAlert: el.checked });
+  if (el.checked && notifyState() === 'default') {
+    const st = await askNotify();
+    if (st === 'denied') toast('Notifications are blocked — see the note below');
+  }
+  nav.refresh();
+});
+
+on('rest-alert-test', () => {
+  scheduleAlert(Date.now() + 5000);
+  toast('Lock your screen now — the alert comes in 5 seconds', 4000);
+});
 
 on('split-name', (d, el) => {
   const split = settings().split;

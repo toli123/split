@@ -16,7 +16,8 @@ class Browser:
             f.write(f'user_pref("marionette.port", {port});\n'
                     'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n'
                     'user_pref("browser.shell.checkDefaultBrowser", false);\n'
-                    'user_pref("layout.css.devPixelsPerPx", "2");\n')
+                    'user_pref("layout.css.devPixelsPerPx", "2");\n'
+                    'user_pref("permissions.default.desktop-notification", 1);\n')
         self.proc = subprocess.Popen(
             ["firefox", "--headless", "--marionette", "--no-remote", "--profile", self.profile,
              f"--width={width}", f"--height={height}"],

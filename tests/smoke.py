@@ -378,6 +378,25 @@ try:
     img = page("const o = await import('./js/offline.js'); const ok = await o.cacheImages(); const st = await o.imageCacheStatus(); return [ok, st.have, st.total];")
     check(img[0] and img[1] == img[2] == 573, f"all exercise photos cache for offline use: {img}")
 
+    print("rest alert notification")
+    count = "const r = await navigator.serviceWorker.ready; return (await r.getNotifications({tag: 'rest'})).length;"
+    post = "(await navigator.serviceWorker.ready).active.postMessage({type: %s, at: Date.now() + 1200}); return true;"
+    go("#/settings")
+    check(wait("document.querySelector('[data-act=rest-alert-test]')"), "settings shows the alert test button when notifications are allowed")
+    page(post % "'rest'")
+    page("await new Promise(r => setTimeout(r, 2500)); return true;")
+    check(page(count) == 0, "no notification while the app is on screen (the page beeps instead)")
+    page(post % "'rest'")
+    app_tab = b.cmd("WebDriver:GetWindowHandle")["value"]
+    tab = b.cmd("WebDriver:NewWindow", {"type": "tab"})["handle"]
+    b.cmd("WebDriver:SwitchToWindow", {"handle": tab})
+    page_hidden_wait = b.js_async("setTimeout(() => arguments[0](true), 3000)")
+    b.cmd("WebDriver:CloseWindow")
+    b.cmd("WebDriver:SwitchToWindow", {"handle": app_tab})
+    check(page(count) == 1, "notification shown when rest ends with the app in the background")
+    page("(await navigator.serviceWorker.ready).active.postMessage({type: 'rest-cancel'}); await new Promise(r => setTimeout(r, 500)); return true;")
+    check(page(count) == 0, "starting/skipping the timer clears the old notification")
+
     errs = errors()
     check(not errs, f"no JavaScript errors: {errs[:5]}")
 finally:

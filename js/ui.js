@@ -200,6 +200,30 @@ function drawRest() {
     </div>`;
 }
 
+// A page can't run, beep or vibrate while the screen is off, so the service worker
+// raises the end-of-rest notification (with vibration). It skips it when the app is
+// on screen, because then the page beeps and vibrates itself.
+const VIBE = [400, 150, 400, 150, 400];
+
+function swPost(msg) {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.ready.then((r) => r.active?.postMessage(msg)).catch(() => {});
+}
+/** 'granted' | 'denied' | 'default' | 'unsupported' */
+export const notifyState = () =>
+  ('Notification' in window && 'serviceWorker' in navigator ? Notification.permission : 'unsupported');
+/** Ask for notification permission (must be called from a tap). */
+export async function askNotify() {
+  saveSettings({ notifyAsked: true });
+  if (notifyState() !== 'default') return notifyState();
+  try { return await Notification.requestPermission(); } catch { return notifyState(); }
+}
+/** Have the service worker alert at `at` (ms timestamp) if notifications are allowed. */
+export function scheduleAlert(at) {
+  if (notifyState() === 'granted') swPost({ type: 'rest', at });
+}
+const cancelAlert = () => swPost({ type: 'rest-cancel' });
+
 export function startRest(seconds) {
   rest.total = seconds;
   rest.end = Date.now() + seconds * 1000;
@@ -208,16 +232,30 @@ export function startRest(seconds) {
   rest.tick = setInterval(() => {
     if (!rest.fired && Date.now() >= rest.end) {
       rest.fired = true;
-      try { navigator.vibrate?.([200, 100, 200]); } catch { /* optional */ }
-      beep();
+      // only alert here when on screen and on time; otherwise the notification did it
+      if (!document.hidden && Date.now() - rest.end < 3000) {
+        try { navigator.vibrate?.(VIBE); } catch { /* optional */ }
+        beep();
+      }
     }
     drawRest();
   }, 250);
   drawRest();
+  if (!settings().restAlert) return;
+  if (notifyState() === 'default' && !settings().notifyAsked) {
+    toast('Allow notifications so the rest timer can alert you with the screen off', 4000);
+    askNotify().then(() => scheduleAlert(rest.end));
+  } else {
+    scheduleAlert(rest.end);
+  }
 }
-export function stopRest() { rest.end = 0; drawRest(); }
+export function stopRest() { rest.end = 0; cancelAlert(); drawRest(); }
 on('rest-skip', stopRest);
-on('rest-add', () => { rest.end += 30000; rest.total += 30; drawRest(); });
+on('rest-add', () => {
+  rest.end += 30000; rest.total += 30;
+  if (settings().restAlert) scheduleAlert(rest.end);
+  drawRest();
+});
 
 // ---------- widgets ----------
 

@@ -16,6 +16,8 @@ export const DEFAULT_SETTINGS = {
     { id: 'upperB', name: 'Upper B', kind: 'upper' },
   ],
   restTimer: true,
+  restAlert: true, // notification + vibration when rest ends, also with the screen off
+  notifyAsked: false,
   onboarded: false,
 };
 
