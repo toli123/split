@@ -95,23 +95,33 @@ export function suggestNext(ex, last, unit = 'kg') {
     const best = Math.max(...sets.map((s) => s.r));
     return { w: null, r: best, text: `Beat ${best}s` };
   }
-  const top = Math.max(...sets.map((s) => s.w || 0));
-  const atTop = sets.filter((s) => (s.w || 0) === top);
-  const minR = Math.min(...atTop.map((s) => s.r));
-  if (!top) {
-    if (minR >= ex.repMax) return { w: null, r: ex.repMax, text: `All sets hit ${ex.repMax}+ — add weight or slow the tempo` };
-    return { w: null, r: minR + 1, text: `Aim for ${minR + 1}+ reps every set` };
+  // Average every working set, so a heavy first set, a drop or an off day all count.
+  // Sets logged without a weight are left out when the others have one.
+  const weighted = sets.filter((s) => s.w > 0);
+  const use = weighted.length ? weighted : sets;
+  const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const avgR = avg(use.map((s) => s.r));
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const target = Math.min(ex.repMax, Math.max(Math.floor(avgR) + 1, ex.repMin));
+  if (!weighted.length) {
+    if (avgR >= ex.repMax) return { w: null, r: ex.repMax, text: `Averaged ${r1(avgR)} reps — add weight or slow the tempo` };
+    return { w: null, r: target, text: `Averaged ${r1(avgR)} reps — aim for ${target}+ every set` };
   }
-  if (atTop.length >= Math.min(2, sets.length) && minR >= ex.repMax) {
+  const avgW = avg(weighted.map((s) => s.w));
+  // The average weight is rarely loadable (56.7 kg), so use the weight you actually
+  // lifted that is closest to it (the lighter one on a tie).
+  const base = [...new Set(weighted.map((s) => s.w))].sort((a, b) => a - b)
+    .reduce((best, w) => (Math.abs(w - avgW) < Math.abs(best - avgW) ? w : best));
+  const was = `last avg ${r1(avgW)} ${unit} × ${r1(avgR)}`;
+  if (avgR >= ex.repMax) {
     const lower = ex.tags?.[0]?.startsWith('legs') || ex.type === 'H';
     const step = unit === 'lb' ? (lower ? 10 : 5) : (lower ? 5 : 2.5);
     const small = ex.type === 'L' || ex.type === 'I';
     const inc = small ? (unit === 'lb' ? 2.5 : 1.25) * 2 : step;
-    const w = Math.round((top + inc) * 100) / 100;
-    return { w, r: ex.repMin, text: `Go up: ${w} ${unit} × ${ex.repMin}–${ex.repMax}` };
+    const w = Math.round((base + inc) * 100) / 100;
+    return { w, r: ex.repMin, text: `Go up: ${w} ${unit} × ${ex.repMin}–${ex.repMax} (${was})` };
   }
-  const target = Math.min(ex.repMax, Math.max(minR + 1, ex.repMin));
-  return { w: top, r: target, text: `Stay at ${top} ${unit}, aim for ${target}+ reps` };
+  return { w: base, r: target, text: `Stay at ${base} ${unit}, aim for ${target}+ reps (${was})` };
 }
 
 /** For each split day: the workout logged this week (if any). */

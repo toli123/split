@@ -191,7 +191,7 @@ function itemCard(w, it, i, workouts, s) {
   const rows = it.sets.map((st, j) => {
     const ref = last ? last.sets[Math.min(j, last.sets.length - 1)] : null;
     const phW = hint && hint.w != null ? hint.w : ref?.w ?? '';
-    const phR = hint && hint.w != null && ref && hint.w !== ref.w ? hint.r : ref?.r ?? '';
+    const phR = hint && hint.w != null ? hint.r : ref?.r ?? '';
     return `<div class="set-row ${st.done ? 'done' : ''}">
       <span class="set-n">${j + 1}</span>
       <input class="in" type="number" inputmode="decimal" step="any" min="0" value="${st.w ?? ''}" placeholder="${phW === '' ? (bw ? '+0' : '–') : phW}" data-input="set-w" data-i="${i}" data-j="${j}" aria-label="Weight, set ${j + 1}">

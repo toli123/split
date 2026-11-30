@@ -39,18 +39,30 @@ Deno.test('lastPerformance ignores the current workout, later dates and unticked
   assertEquals(L.lastPerformance(ws, 'bench', null).date, '2026-11-11');
 });
 
-Deno.test('suggestNext: double progression', () => {
+Deno.test('suggestNext: double progression on the average of all sets', () => {
   const stay = L.suggestNext(bench, { sets: [set(60, 8), set(60, 7), set(60, 6)] }, 'kg');
-  assertEquals(stay.w, 60); assertEquals(stay.r, 7);
+  assertEquals(stay.w, 60); assertEquals(stay.r, 8);
   const up = L.suggestNext(bench, { sets: [set(60, 8), set(60, 8), set(60, 9)] }, 'kg');
   assertEquals(up.w, 65); assertEquals(up.r, 5);
+  // heavy first set then a drop: avg 56.7 kg × 11.3 → closest weight used is 55
+  const pulldown = { ...bench, type: 'C', repMin: 8, repMax: 12, tags: ['back/lats'] };
+  const drop = L.suggestNext(pulldown, { sets: [set(60, 10), set(55, 12), set(55, 12)] }, 'kg');
+  assertEquals(drop.w, 55); assertEquals(drop.r, 12);
+  assert(drop.text.includes('56.7'));
+  // average reps at the top of the range → go up from the averaged weight
+  const dropUp = L.suggestNext(pulldown, { sets: [set(60, 12), set(55, 13), set(55, 12)] }, 'kg');
+  assertEquals(dropUp.w, 57.5); assertEquals(dropUp.r, 8);
+  // an off day still averages: 60×12, 60×9, 60×8 → 9.7 avg → aim for 10
+  assertEquals(L.suggestNext(pulldown, { sets: [set(60, 12), set(60, 9), set(60, 8)] }, 'kg').r, 10);
+  // a set logged without weight doesn't drag the average down
+  assertEquals(L.suggestNext(pulldown, { sets: [set(60, 10), set(null, 10)] }, 'kg').w, 60);
   const upCurl = L.suggestNext(curl, { sets: [set(12, 15), set(12, 15)] }, 'kg');
   assertEquals(upCurl.w, 14.5);
   const hold = L.suggestNext(plank, { sets: [set(null, 40), set(null, 45)] }, 'kg');
   assert(hold.text.includes('45'));
   assertEquals(L.suggestNext(bench, null), null);
   const bw = L.suggestNext({ ...bench, type: 'B', repMin: 6, repMax: 12 }, { sets: [set(null, 8), set(null, 6)] }, 'kg');
-  assertEquals(bw.r, 7);
+  assertEquals(bw.r, 8); // avg 7 → beat it
 });
 
 Deno.test('weekStatus / nextDay follow the split through the week', () => {
